@@ -31,6 +31,93 @@ consumer should read it.
 
 ## [Unreleased]
 
+## [0.48.0](https://github.com/trustoverip/dtgwg-trust-tasks-tf/compare/trust-tasks-rs-v0.47.0...trust-tasks-rs-v0.48.0) — 2026-12-17
+
+
+### Changed
+
+- **rs**: Drop the serde_with dependency ([#1607](https://github.com/trustoverip/dtgwg-trust-tasks-tf/pull/1607))
+
+TypeUri and TrustTaskCode now implement Serialize (their Display text)
+  and Deserialize (through FromStr) with a crate-private macro, in place of
+  serde_with's SerializeDisplay / DeserializeFromStr derives. The JSON form
+  and the parse-error text are unchanged, pinned by serde_str's tests.
+
+  serde_with listed chrono as an optional dependency, which put the
+  unmaintained chrono (RUSTSEC-2026-0543) in every consumer's Cargo.lock.
+
+
+
+### Fixed
+
+- **rs,build,go,go-specs,dart**: Refuse a payload that leaves out a required member whose schema admits null ([#1609](https://github.com/trustoverip/dtgwg-trust-tasks-tf/pull/1609))
+
+* fix(rs,build,go,go-specs,dart)!: refuse a payload that leaves out a required member whose schema admits null
+
+  Rust, Go and Dart read a missing required nullable member as null, the same
+  as an explicit null, so a payload with no did on vta/contexts/update-did 1.2
+  decoded as a request to clear the DID, and re-encoded as a valid one. Each
+  generator now refuses the missing key at decode: Rust reads the field
+  through a required helper (deserialize_with, no default), Go gives the struct
+  an UnmarshalJSON that checks the key, Dart's fromJson throws a
+  FormatException. A member that admits null through a null-only oneOf/anyOf
+  branch (acl/show's entry) is covered too. Field types do not change.
+  TypeScript has no decode step; its docs say to validate first.
+
+- **rs,build**: A bounded string keeps its checked newtype whatever its format ([#1608](https://github.com/trustoverip/dtgwg-trust-tasks-tf/pull/1608))
+
+typify 0.6 applies a string's pattern, minLength and maxLength only when it
+  has no format, and treats every format it does not map (uri, email, ...) as a
+  plain String, so adding format: uri to a pattern-checked member dropped its
+  typed check. trust-tasks-build now drops such a format from the copy typify
+  reads when a bound is present, so the member is the newtype whose FromStr and
+  Deserialize check the bounds. The published schema keeps its format.
+
+
+
+### Specifications
+
+- **acl**: Make acl/update conditional on the entry's version ([#1596](https://github.com/trustoverip/dtgwg-trust-tasks-tf/pull/1596))
+
+An amendment is usually computed from a read, and where one member carries
+  several independent things (a capabilities list holding both a narrowing and
+  resource-qualified grants) the producer restates what it is not changing.
+  Nothing tied the write to the state that was read, so a change made in
+  between was silently undone and re-written under the amending party's name:
+  a grant removed as a compromise response could come back under another
+  administrator's name. The same race exists for act and approve scopes.
+
+  - acl/_shared 0.4: AclEntry gains `version`, REQUIRED, assigned by the
+    maintainer on every write by any task and never reused for a subject
+    (CONVENTIONS §13). It also bounds the four request-side lists 0.3 left
+    unbounded, as the bounds rule asks of a new version.
+  - acl/update 0.5 (framework 0.7.0): optional `expectedVersion`; on mismatch
+    `acl/update:versionConflict`, nothing written, details carrying the
+    current version and entry (the vta/app-state/put pattern). Producers
+    computing an amendment from a read SHOULD send it. No `extends`: a 0.4
+    consumer would ignore the precondition and write unconditionally.
+  - acl/show 0.4 and acl/list 0.5 (framework 0.7.0): return AclEntry 0.4, so a
+    reader can name the version it read.
+  - Stale references moved to the new versions; auth/oob/redeem/0.4 keeps
+    acl/show/0.3 on purpose (its aclEntry pins AclEntry 0.3) and is allowlisted.
+  - Regenerated the Rust, TypeScript, Go and Dart bindings.
+
+  acl/grant is not bumped: without `extends` it would move about a hundred
+  references, the example applications' pins among them, and with `extends` it
+  cannot take the new list bounds. A party that wants to amend an entry it has
+  just granted reads it with acl/show/0.4 first.
+
+- **did-management/did**: Rollback 0.2 names the head it was decided against, and register checks an owner update extends the log ([#1605](https://github.com/trustoverip/dtgwg-trust-tasks-tf/pull/1605))
+
+rollback 0.2 requires expectedHeadDigestMultibase, the digest of the head entry
+  the requester saw; the host refuses with headMismatch when its head differs,
+  atomically with the trim, so a rollback discards exactly what its requester
+  saw. Rewriting a published version is kept for key-compromise recovery and
+  stated as a hazard. register 0.1 restores the retired publish task's check
+  that an owner update extends the log it replaces.
+
+
+
 ## [0.47.0](https://github.com/trustoverip/dtgwg-trust-tasks-tf/compare/trust-tasks-rs-v0.46.3...trust-tasks-rs-v0.47.0) — 2026-12-17
 
 

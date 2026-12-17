@@ -11,6 +11,144 @@ The package versions over **its own API** — what a consumer compiles against �
 not over `SPEC.md`. Below 1.0 a breaking change bumps the leading non-zero
 component.
 
+## 0.32.1 — 2026-12-17
+
+
+### Added
+
+- **terms**: Add the terms/* agreement family, understanding/exchange and the proof-of-understanding ceremony (#904)
+
+* feat(understanding): add the proof-of-understanding trust task family
+
+  Three draft tasks and a shared schema under `understanding/*`, category
+  `consent`, by which a joining party and a host reach a bilateral,
+  MyTerms-style agreement whose shape is IEEE Std 7012-2025 clause 5:
+
+  - `understanding/offer` — the joining party asks to begin an engagement;
+    the host answers with a resolvable, versioned, hash-pinned `termsRef`
+    (`uri`, `version`, `digestMultibase`). Where the host's DID document
+    carries a `GovernanceFramework` service (VTI-KEY-052), the offer MUST
+    name the same document.
+  - `understanding/exchange` — the joining party answers comprehension
+    questions drawn from the offered terms and the host records whether
+    the answers show understanding. This gate is this framework's own; it
+    is not required or addressed by 7012, whose own approach is a small
+    roster (4.1).
+  - `understanding/seal` — the joining party proposes an agreement
+    grounded in a passed exchange; the host accepts, counters with a
+    single alternative from the same roster, or refuses (7012 5.3.1 a–c),
+    with no negotiation beyond that single choice (5.2.2). Acceptance is
+    bound to the accepted request by id and task digest (SPEC 4.9.3) so a
+    relationship credential or VAC can cite it; the accepted request's id
+    serves as 5.2.3's contract identifier.
+
+  Both `exchange` and `seal` bind the request's `issuer` to the party the
+  cited offer or exchange response was addressed to (`issuerMismatch`):
+  thread and document ids are correlation handles, not secrets, so without
+  the binding a third party could answer or seal against someone else's
+  offer and the host's record would name that party.
+
+  Departures from 7012 are stated in `seal`'s Relationship section rather
+  than left implicit: the handshake is extended to any two parties (7012
+  fixes an individual as first party and an entity as second, 5.4.3); a
+  host may point at a roster it authored itself rather than the neutral
+  registrar 4.2 assumes; recording is a SHOULD rather than 7012's shall
+  (5.2.4, 5.3.1, 5.4.4); and no location member is carried (5.4.4).
+
+
+
+### Specifications
+
+- **acl**: Make acl/update conditional on the entry's version (#1596)
+
+An amendment is usually computed from a read, and where one member carries
+  several independent things (a capabilities list holding both a narrowing and
+  resource-qualified grants) the producer restates what it is not changing.
+  Nothing tied the write to the state that was read, so a change made in
+  between was silently undone and re-written under the amending party's name:
+  a grant removed as a compromise response could come back under another
+  administrator's name. The same race exists for act and approve scopes.
+
+  - acl/_shared 0.4: AclEntry gains `version`, REQUIRED, assigned by the
+    maintainer on every write by any task and never reused for a subject
+    (CONVENTIONS §13). It also bounds the four request-side lists 0.3 left
+    unbounded, as the bounds rule asks of a new version.
+  - acl/update 0.5 (framework 0.7.0): optional `expectedVersion`; on mismatch
+    `acl/update:versionConflict`, nothing written, details carrying the
+    current version and entry (the vta/app-state/put pattern). Producers
+    computing an amendment from a read SHOULD send it. No `extends`: a 0.4
+    consumer would ignore the precondition and write unconditionally.
+  - acl/show 0.4 and acl/list 0.5 (framework 0.7.0): return AclEntry 0.4, so a
+    reader can name the version it read.
+  - Stale references moved to the new versions; auth/oob/redeem/0.4 keeps
+    acl/show/0.3 on purpose (its aclEntry pins AclEntry 0.3) and is allowlisted.
+  - Regenerated the Rust, TypeScript, Go and Dart bindings.
+
+  acl/grant is not bumped: without `extends` it would move about a hundred
+  references, the example applications' pins among them, and with `extends` it
+  cannot take the new list bounds. A party that wants to amend an entry it has
+  just granted reads it with acl/show/0.4 first.
+
+- **vtc/badges/claims**: Create 0.2 registers a holder-minted code by its digest, and names the digest (#1606)
+
+claims/create 0.2 takes an optional codeDigest: the community records it in
+  place of generating a code and answers no code, so the response's code is
+  optional. Every code's digest is a SHA-256 multihash over its ASCII bytes,
+  DigestMultibase-encoded, and redeem 0.1 names it. A digest the community
+  already holds is refused with digestInUse. The 128-bit floor stays a
+  requirement on whoever mints the code.
+
+- **did-management/did**: Rollback 0.2 names the head it was decided against, and register checks an owner update extends the log (#1605)
+
+rollback 0.2 requires expectedHeadDigestMultibase, the digest of the head entry
+  the requester saw; the host refuses with headMismatch when its head differs,
+  atomically with the trim, so a rollback discards exactly what its requester
+  saw. Rewriting a published version is kept for key-compromise recovery and
+  stated as a hazard. register 0.1 restores the retired publish task's check
+  that an owner update extends the log it replaces.
+
+- **vtc/join-requests,vtc/vetting**: Vetting checks hold of the counted set, and a repeated withdrawal matches on id, digest and sender (#1604)
+
+manifest 0.4 says the vetting requirement is met when some set of eligible
+  statements satisfies count, method floors, independence caps and commitment
+  consistency together, so one more statement never fails a met requirement.
+  vetting/show 0.1 reads counted, commitmentsConsistent and independenceOk of
+  that set. revoke-statement 0.1 item 7 treats a notice as a repeat only when
+  statementId, digest and sender all match.
+
+- **vtc/join-requests**: A community can reject a deferred request, and the stale submit and ceremony text is corrected (#1603)
+
+decide 0.1 may reject, never approve, a deferred request, so a maintainer has
+  an exit for one as withdraw 0.1 already says. submit 0.3 no longer says every
+  submission creates a pending request and cites decide for review, not the
+  retired approve. The member-onboarding ceremony's supplement note no longer
+  says deferred has no exit, and records that a submit/0.3 version waits on
+  trustoverip/dtgwg-trust-tasks-spec#52.
+
+- **acl**: Bound an amendment by its delegatedBy granter, and suspend an entry queued for review (#1602)
+
+acl/update 0.4 item 5 also bounds the amended entry by the entry's delegatedBy
+  granter; an amendment beyond it is refused with delegationExceedsGranter or
+  re-delegates the entry to the amending party. acl/grant 0.4 item 9 and
+  CONVENTIONS section 9 agree that an entry queued for review authorizes nothing
+  until reviewed.
+
+- **vtc/members**: Removal ends the access-control entry and keeps the last role assigner (#1601)
+
+admin-remove and self-remove now end the removed member's access-control
+  entry and apply role/set item 10 first, refusing with lastRoleAssigner when the
+  removal would leave no live holder of vtc.roles.assign, or fewer than the
+  consent threshold. make-membership's removed-member example no longer says an
+  entry survives removal.
+
+- **task-consent/request**: Refuse a pending task whose approval threshold cannot be met (#1600)
+
+An executor counts the currently enrolled members of approverSet, leaving out
+  the requester under excludeRequester, before raising any request. If that is
+  below minApprovals it raises none and refuses the pending task as it would a
+  policy deny. While a request is pending it ends the task if enrolment shrinks
+  below the threshold. Prose only; no schema change.
+
 ## 0.32.0 — 2026-12-17
 
 
